@@ -1,0 +1,1949 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EduSecure CBT Pro - Sistem Ujian Terintegrasi</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Poppins -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SheetJS untuk membaca dan membuat file Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f3f4f6;
+            transition: background-color 0.3s ease;
+            -webkit-tap-highlight-color: transparent;
+            min-height: 100vh;
+        }
+        
+        #view-container {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100%;
+            width: 100%;
+            overflow-y: auto; 
+            padding: 1rem;
+        }
+
+        .gradient-bg {
+            background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+        }
+        .fade-in {
+            animation: fadeIn 0.4s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        #exam-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: white;
+            z-index: 9999;
+        }
+        .img-wrap-left { float: left; margin-right: 1.5rem; margin-bottom: 1rem; max-width: 100%; }
+        .img-wrap-right { float: right; margin-left: 1.5rem; margin-bottom: 1rem; max-width: 100%; }
+        .img-block-center { display: block; margin: 1rem auto; text-align: center; max-width: 100%; }
+        .img-block-left { display: block; margin: 1rem 0; text-align: left; max-width: 100%; }
+        .img-block-right { display: block; margin: 1rem 0 1rem auto; text-align: right; }
+        
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            box-shadow: 0 0 2px rgba(0,0,0,0.3);
+        }
+
+        .btn-kembali {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            border-radius: 0.6rem;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            background-color: #ffffff;
+            color: #475569;
+            margin-bottom: 1rem;
+            border: 1px solid #e2e8f0;
+        }
+        .btn-kembali:hover { background-color: #f8fafc; border-color: #cbd5e1; }
+        .btn-kembali:active { background-color: #4f46e5; color: #ffffff; transform: scale(0.96); }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        #camera-container {
+            position: fixed;
+            width: 100px;
+            height: 75px;
+            bottom: 20px;
+            left: 20px;
+            z-index: 10005;
+            cursor: move;
+            touch-action: none;
+        }
+        
+        @media (min-width: 768px) {
+            #camera-container {
+                width: 140px;
+                height: 105px;
+            }
+        }
+
+        .monitor-card video {
+            background: #000;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .spreadsheet-table td {
+            max-width: 300px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        #nav-sidebar {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased overflow-x-hidden">
+
+    <div id="app" class="min-h-screen flex flex-col">
+        
+        <!-- LOADING SCREEN -->
+        <div id="loading-screen" class="fixed inset-0 z-[100] flex items-center justify-center bg-white">
+            <div class="text-center p-6">
+                <div class="w-14 h-14 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+                <p class="mt-4 font-semibold text-slate-500 tracking-wide uppercase text-xs">Menyiapkan EduSecure Pro</p>
+            </div>
+        </div>
+
+        <!-- HEADER UTAMA (HANYA UNTUK GURU) -->
+        <header id="main-header" class="hidden gradient-bg text-white shadow-lg p-3 md:p-4 sticky top-0 z-50">
+            <div class="container mx-auto flex justify-between items-center">
+                <div class="flex items-center space-x-2">
+                    <div id="school-logo-header" class="w-8 h-8 md:w-10 md:h-10 bg-white/20 rounded-lg flex items-center justify-center overflow-hidden">
+                        <i data-lucide="shield-check" class="w-5 h-5 md:w-7 md:h-7 text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base md:text-xl font-bold tracking-tight leading-none" id="display-school-name">EduSecure</h1>
+                        <p class="hidden sm:block font-light italic text-blue-200 text-[9px] md:text-[10px] mt-1">CBT Pro Integrated System</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2 md:space-x-6">
+                    <div class="hidden sm:block text-right">
+                        <p id="header-user-name" class="font-semibold leading-none text-xs md:text-sm text-white"></p>
+                        <p id="real-time-clock" class="text-[9px] md:text-[10px] text-blue-100 mt-1"></p>
+                    </div>
+                    <button onclick="auth.showLogoutConfirm()" class="bg-white/10 hover:bg-white/20 active:bg-white/30 p-2 md:px-4 md:py-2 rounded-lg text-sm transition flex items-center gap-2 border border-white/20">
+                        <i data-lucide="log-out" class="w-3.5 h-3.5 md:w-4 md:h-4 text-white"></i>
+                        <span class="hidden md:inline text-white">Keluar</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- AREA KONTEN UTAMA -->
+        <main id="view-container" class="flex-grow container mx-auto px-4">
+            <!-- Konten diinjeksikan via JS -->
+        </main>
+
+        <!-- FOOTER (HANYA UNTUK GURU) -->
+        <footer id="main-footer" class="hidden p-4 md:p-6 text-center text-slate-400 text-[10px] md:text-xs border-t bg-white">
+            &copy; 2024 <span id="footer-school-name">EduSecure CBT Pro</span> - Sistem Ujian Terpadu.
+        </footer>
+    </div>
+
+    <!-- MODAL PERINGATAN FULLSCREEN -->
+    <div id="fullscreen-modal" class="fixed inset-0 bg-slate-900/95 z-[10001] hidden flex items-center justify-center p-4 backdrop-blur-md text-white">
+        <div class="bg-white rounded-[2.5rem] shadow-2xl max-w-md w-full p-8 md:p-10 text-center fade-in text-slate-800">
+            <div class="w-16 h-16 md:w-20 md:h-20 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-6 animate-bounce">
+                <i data-lucide="maximize" class="w-8 h-8 md:w-10 md:h-10 text-red-600"></i>
+            </div>
+            <h3 class="text-xl md:text-2xl font-black text-slate-800 mb-4 uppercase">Mode Fullscreen Keluar!</h3>
+            <p class="text-slate-500 mb-8 text-xs md:text-sm leading-relaxed">Anda terdeteksi keluar dari mode layar penuh. Tindakan ini dicatat sebagai pelanggaran. Silakan klik tombol di bawah untuk kembali.</p>
+            <button onclick="exam.requestFullscreen()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-3.5 md:py-4 rounded-2xl font-black uppercase tracking-widest text-[10px] md:text-xs shadow-xl shadow-blue-100 transition-all active:scale-95">
+                Masuk Fullscreen Kembali
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL KONFIRMASI LOGOUT -->
+    <div id="logout-modal" class="fixed inset-0 bg-black/60 z-[10000] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-xs w-full p-5 fade-in text-center text-slate-800">
+            <div class="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="alert-triangle" class="w-6 h-6 text-red-600"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-800 mb-1 leading-tight">Konfirmasi Keluar</h3>
+            <p class="text-slate-500 mb-5 text-[11px] leading-relaxed">Apakah Anda yakin ingin keluar dari sistem secara aman?</p>
+            <div class="grid grid-cols-2 gap-2 text-slate-800">
+                <button onclick="auth.hideLogoutConfirm()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg font-bold text-[10px] uppercase transition">Batal</button>
+                <button onclick="auth.executeLogout()" class="px-3 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-[10px] uppercase transition">Ya, Keluar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL KONFIRMASI HAPUS SISWA -->
+    <div id="delete-student-modal" class="fixed inset-0 bg-black/60 z-[10000] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-xs w-full p-6 fade-in text-center text-slate-800">
+            <div class="w-14 h-14 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="trash-2" class="w-7 h-7"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-800 mb-2 leading-tight">Hapus Data Siswa</h3>
+            <p class="text-slate-500 mb-6 text-xs leading-relaxed">Data yang dihapus tidak dapat dipulihkan. Apakah Anda yakin ingin melanjutkan?</p>
+            <div class="grid grid-cols-2 gap-3 text-slate-800">
+                <button onclick="teacher.hideDeleteModal()" class="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl font-bold text-[10px] uppercase transition">Batal</button>
+                <button onclick="teacher.executeDeleteStudent()" class="px-3 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold text-[10px] uppercase transition shadow-lg shadow-red-100">Hapus Permanen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL INPUT MANUAL SISWA -->
+    <div id="student-manual-modal" class="fixed inset-0 bg-black/50 z-[101] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden flex flex-col fade-in text-left text-slate-800">
+            <div class="p-4 bg-indigo-50 border-b flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <i data-lucide="user-plus" class="text-indigo-600"></i>
+                    <h3 class="text-lg font-bold text-indigo-800">Tambah Siswa Manual</h3>
+                </div>
+                <button onclick="teacher.hideStudentManualModal()" class="text-slate-400 hover:text-red-500 transition"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Nama Lengkap</label>
+                    <input type="text" id="manual-student-name" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-indigo-500 bg-white text-sm" placeholder="Contoh: Budi Santoso">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Kelas / Rombel</label>
+                    <input type="text" id="manual-student-class" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-indigo-500 bg-white text-sm" placeholder="Contoh: XII MIPA 1">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Password / PIN Login</label>
+                    <input type="text" id="manual-student-pass" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-indigo-500 bg-white font-mono text-sm" placeholder="Contoh: siswa123">
+                </div>
+                <div class="pt-4">
+                    <button onclick="teacher.saveManualStudent()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-3 rounded-2xl transition shadow-xl shadow-indigo-100 uppercase tracking-widest text-[11px] active:scale-95">
+                        Simpan Akun Siswa
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL PILIHAN TAMBAH SOAL -->
+    <div id="q-choice-modal" class="fixed inset-0 bg-black/50 z-[100] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden p-6 md:p-10 text-center fade-in border border-white">
+            <h3 class="text-xl md:text-2xl font-bold mb-2 text-slate-800">Tambah Soal Baru</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
+                <button onclick="teacher.showQuestionModal()" class="flex flex-col items-center justify-center p-6 border-2 border-slate-100 hover:border-blue-500 rounded-2xl transition hover:bg-blue-50 group active:bg-blue-100">
+                    <div class="w-10 h-10 md:w-12 md:h-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition">
+                        <i data-lucide="edit-3"></i>
+                    </div>
+                    <span class="font-bold text-slate-700 uppercase text-[10px] md:text-xs tracking-wider">Input Manual</span>
+                </button>
+                <button onclick="teacher.showExcelModal()" class="flex flex-col items-center justify-center p-6 border-2 border-slate-100 hover:border-green-500 rounded-2xl transition hover:bg-green-50 group active:bg-green-100">
+                    <div class="w-10 h-10 md:w-12 md:h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition">
+                        <i data-lucide="file-spreadsheet"></i>
+                    </div>
+                    <span class="font-bold text-slate-700 uppercase text-[10px] md:text-xs tracking-wider">Upload Excel</span>
+                </button>
+            </div>
+            <button onclick="teacher.hideQChoiceModal()" class="mt-8 text-slate-400 hover:text-red-500 font-bold uppercase text-[9px] md:text-[10px] tracking-widest transition">Tutup</button>
+        </div>
+    </div>
+
+    <!-- MODAL INPUT MANUAL SOAL -->
+    <div id="q-modal" class="fixed inset-0 bg-black/50 z-[102] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-6xl max-h-[95vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col fade-in text-slate-800">
+            <div class="p-3 md:p-4 bg-slate-50 border-b flex justify-between items-center">
+                <h3 class="text-base md:text-lg font-bold" id="modal-title-text">Konfigurasi Soal</h3>
+                <button onclick="teacher.hideQuestionModal()" class="text-slate-400 hover:text-red-500 transition"><i data-lucide="x" class="w-5 h-5 md:w-6 md:h-6"></i></button>
+            </div>
+            <div class="flex-grow overflow-y-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8 bg-slate-50/50">
+                <div class="space-y-4 md:space-y-5">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Tipe Soal</label>
+                            <select id="form-type" class="w-full px-3 py-2 md:px-4 md:py-2.5 border border-slate-200 rounded-xl text-xs md:text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white" onchange="teacher.toggleTypeUI()">
+                                <option value="pg">Pilihan Ganda</option>
+                                <option value="essay">Essay / Uraian</option>
+                            </select>
+                        </div>
+                        <div id="pg-count-container">
+                            <label class="block text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Jumlah Opsi</label>
+                            <select id="form-opt-count" class="w-full px-3 py-2 md:px-4 md:py-2.5 border border-slate-200 rounded-xl text-xs md:text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white" onchange="teacher.renderOptionInputs()">
+                                <option value="4">4 Opsi (A-D)</option>
+                                <option value="5" selected>5 Opsi (A-E)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-3 md:p-4 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                        <div class="flex items-center justify-between">
+                            <label for="toggle-media" class="text-xs md:text-sm font-bold text-slate-700 cursor-pointer">Gunakan Media Gambar</label>
+                            <input type="checkbox" id="toggle-media" class="w-4 h-4 md:w-5 md:h-5 text-blue-600 rounded cursor-pointer" onchange="teacher.toggleMediaUI()">
+                        </div>
+                        <div id="media-config-panel" class="hidden space-y-5 pt-3 border-t">
+                            <div>
+                                <label class="block text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Upload File Gambar</label>
+                                <input type="file" id="form-img-file" accept="image/*" class="w-full text-[10px] text-slate-500 file:mr-4 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-[10px] file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer" onchange="teacher.handleImageUpload(event)">
+                            </div>
+                            
+                            <div>
+                                <label class="block text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Kata Pengantar Media</label>
+                                <textarea id="form-intro" rows="1" class="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs md:text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50" placeholder="Contoh: Perhatikan kutipan teks berikut!" oninput="teacher.updatePreview()"></textarea>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[8px] font-bold text-slate-400 uppercase mb-1">Layout / Wrap</label>
+                                    <select id="form-img-wrap" class="w-full px-3 py-2 text-[10px] border rounded-lg outline-none focus:ring-1 focus:ring-blue-500" onchange="teacher.updatePreview()">
+                                        <option value="no-wrap" selected>Baris Baru (No Wrap)</option>
+                                        <option value="wrap-left">Teks Samping Kiri</option>
+                                        <option value="wrap-right">Teks Samping Kanan</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[8px] font-bold text-slate-400 uppercase mb-1">Posisi Blok</label>
+                                    <select id="form-img-pos" class="w-full px-3 py-2 text-[10px] border rounded-lg outline-none focus:ring-1 focus:ring-blue-500" onchange="teacher.updatePreview()">
+                                        <option value="center">Tengah</option>
+                                        <option value="left">Kiri</option>
+                                        <option value="right">Kanan</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="space-y-1.5 px-1">
+                                <div class="flex justify-between items-center">
+                                    <label class="block text-[8px] font-bold text-slate-400 uppercase tracking-widest">Ukuran Lebar Gambar</label>
+                                    <span id="size-indicator" class="text-[10px] font-black text-blue-600">100%</span>
+                                </div>
+                                <input type="range" id="form-img-size" min="20" max="100" value="100" class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600" oninput="teacher.updatePreview()">
+                                <p class="text-[7px] text-slate-400 italic">Geser ke kanan untuk memperbesar, ke kiri untuk memperkecil.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Pertanyaan Utama</label>
+                        <textarea id="form-question" rows="2" class="w-full px-4 py-3 border border-slate-200 rounded-xl text-xs md:text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500" placeholder="Tuliskan pertanyaan di sini..." oninput="teacher.updatePreview()"></textarea>
+                    </div>
+
+                    <div id="options-section" class="space-y-2"></div>
+                </div>
+
+                <div class="flex flex-col h-full space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h4 class="text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest">Live Preview</h4>
+                        <span class="text-[8px] md:text-[9px] bg-blue-600 text-white px-2 py-0.5 rounded-full font-bold uppercase">Mode Peserta</span>
+                    </div>
+                    <div id="q-preview" class="flex-grow bg-white rounded-3xl border border-slate-200 p-5 md:p-8 overflow-y-auto shadow-inner"></div>
+                </div>
+            </div>
+            <div class="p-3 md:p-4 bg-slate-50 border-t flex justify-end gap-3">
+                <button onclick="teacher.hideQuestionModal()" class="px-4 md:px-6 py-2 text-[10px] md:text-xs font-bold text-slate-400 hover:text-slate-600 transition uppercase">BATAL</button>
+                <button onclick="teacher.saveQuestion()" class="px-6 md:px-10 py-2 md:py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-[10px] md:text-xs font-extrabold shadow-lg shadow-blue-100 transition uppercase tracking-widest">Simpan Soal</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL UPLOAD EXCEL SOAL -->
+    <div id="excel-modal" class="fixed inset-0 bg-black/50 z-[101] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-5xl max-h-[90vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col fade-in text-left text-slate-800">
+            <div class="p-4 bg-green-50 border-b flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <i data-lucide="file-spreadsheet" class="text-green-600"></i>
+                    <h3 class="text-lg font-bold text-green-800">Import Soal Excel Pro</h3>
+                </div>
+                <button onclick="teacher.hideExcelModal()" class="text-slate-400 hover:text-red-500 transition"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div class="p-4 md:p-8 overflow-y-auto space-y-6">
+                <div class="p-5 bg-blue-50 border border-blue-100 rounded-2xl">
+                    <div class="flex flex-col sm:flex-row justify-between items-start mb-4 gap-4">
+                        <div>
+                            <h4 class="font-bold text-blue-800 text-sm mb-1 flex items-center gap-2">
+                                <i data-lucide="info" class="w-5 h-5"></i> Aturan Struktur Kolom Excel
+                            </h4>
+                            <p class="text-[10px] text-blue-500">Gunakan baris pertama sebagai Header kolom persis seperti tabel di bawah.</p>
+                        </div>
+                        <button onclick="teacher.downloadExcelTemplate()" class="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-[10px] font-bold transition shadow-lg shadow-blue-100 uppercase tracking-widest">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh Template
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto border border-blue-100 rounded-xl bg-white shadow-sm">
+                        <table class="w-full text-left text-[10px] border-collapse">
+                            <thead>
+                                <tr class="bg-blue-600 text-white font-black uppercase tracking-wider">
+                                    <th class="p-3 border-r border-blue-500">Tipe</th>
+                                    <th class="p-3 border-r border-blue-500">Pengantar</th>
+                                    <th class="p-3 border-r border-blue-500">Pertanyaan</th>
+                                    <th class="p-3 border-r border-blue-500">Bobot</th>
+                                    <th class="p-3 border-r border-blue-500 text-center">Opsi (A-E)</th>
+                                    <th class="p-3">Kunci</th>
+                                </tr>
+                            </thead>
+                            <tbody class="text-slate-500 italic">
+                                <tr>
+                                    <td class="p-2 border-r border-slate-100">pg / essay</td>
+                                    <td class="p-2 border-r border-slate-100">Teks...</td>
+                                    <td class="p-2 border-r border-slate-100">Soal...</td>
+                                    <td class="p-2 border-r border-slate-100">Angka</td>
+                                    <td class="p-2 border-r border-slate-100 text-center">Teks per Kolom</td>
+                                    <td class="p-2 text-orange-600 font-bold">Huruf / Teks</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="border-2 border-dashed border-slate-200 rounded-[2.5rem] p-10 md:p-16 text-center hover:border-green-400 transition cursor-pointer bg-slate-50 group" onclick="document.getElementById('excel-input').click()">
+                    <div class="w-20 h-20 bg-white text-green-600 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-xl shadow-green-100 group-hover:scale-110 transition duration-300">
+                        <i data-lucide="upload-cloud" class="w-10 h-10 text-green-600"></i>
+                    </div>
+                    <p class="font-bold text-slate-700 text-lg">Impor File ke Database</p>
+                    <p class="text-slate-400 text-xs mt-2 italic">Pilih file Excel (.xlsx, .xls) untuk disimpan otomatis.</p>
+                    <input type="file" id="excel-input" accept=".xlsx, .xls" class="hidden" onchange="teacher.handleExcelFile(event)">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL UPLOAD EXCEL SISWA (DENGAN KOLOM KELAS) -->
+    <div id="student-excel-modal" class="fixed inset-0 bg-black/50 z-[101] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col fade-in text-left text-slate-800">
+            <div class="p-4 bg-indigo-50 border-b flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <i data-lucide="users" class="text-indigo-600"></i>
+                    <h3 class="text-lg font-bold text-indigo-800">Import Data Siswa Pro</h3>
+                </div>
+                <button onclick="teacher.hideStudentExcelModal()" class="text-slate-400 hover:text-red-500 transition"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div class="p-4 md:p-8 overflow-y-auto space-y-6">
+                <div class="p-5 bg-indigo-50 border border-indigo-100 rounded-2xl">
+                    <div class="flex flex-col sm:flex-row justify-between items-start mb-4 gap-4">
+                        <div>
+                            <h4 class="font-bold text-indigo-800 text-sm mb-1 flex items-center gap-2">
+                                <i data-lucide="info" class="w-5 h-5 text-indigo-800"></i> Aturan Struktur Kolom Excel
+                            </h4>
+                            <p class="text-[10px] text-indigo-500">Gunakan baris pertama sebagai Header kolom persis seperti tabel di bawah.</p>
+                        </div>
+                        <button onclick="teacher.downloadStudentTemplate()" class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-[10px] font-bold transition shadow-lg shadow-indigo-100 uppercase tracking-widest">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh Template
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto border border-indigo-100 rounded-xl bg-white shadow-sm">
+                        <table class="w-full text-left text-[10px] border-collapse">
+                            <thead>
+                                <tr class="bg-indigo-600 text-white font-black uppercase tracking-wider">
+                                    <th class="p-3 border-r border-indigo-500">Nama Siswa</th>
+                                    <th class="p-3 border-r border-indigo-500">Kelas</th>
+                                    <th class="p-3">Password</th>
+                                </tr>
+                            </thead>
+                            <tbody class="text-slate-500 italic">
+                                <tr>
+                                    <td class="p-2 border-r border-slate-100">Budi Santoso</td>
+                                    <td class="p-2 border-r border-slate-100">XII MIPA 1</td>
+                                    <td class="p-2">siswa123</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="border-2 border-dashed border-slate-200 rounded-[2.5rem] p-10 md:p-16 text-center hover:border-indigo-400 transition cursor-pointer bg-slate-50 group" onclick="document.getElementById('student-excel-input').click()">
+                    <div class="w-20 h-20 bg-white text-indigo-600 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-xl shadow-indigo-100 group-hover:scale-110 transition duration-300">
+                        <i data-lucide="upload-cloud" class="w-10 h-10 text-indigo-600"></i>
+                    </div>
+                    <p class="font-bold text-slate-700 text-lg">Impor Data Siswa ke Sistem</p>
+                    <p class="text-slate-400 text-xs mt-2 italic">Pilih file Excel (.xlsx, .xls) untuk didaftarkan otomatis.</p>
+                    <input type="file" id="student-excel-input" accept=".xlsx, .xls" class="hidden" onchange="teacher.handleStudentExcelFile(event)">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- OVERLAY UJIAN SISWA -->
+    <div id="exam-overlay">
+        <!-- Live Camera Floating Container -->
+        <div id="camera-container" class="bg-black rounded-2xl overflow-hidden shadow-2xl border-2 border-white/20 hidden">
+            <video id="live-cam-feed" autoplay muted playsinline class="w-full h-full object-cover"></video>
+            <div class="absolute top-1 left-2 flex items-center gap-1 opacity-60">
+                <span class="w-1 h-1 md:w-1.5 md:h-1.5 bg-red-600 rounded-full animate-pulse"></span>
+                <span class="text-[6px] md:text-[7px] text-white font-black uppercase tracking-widest">REC</span>
+            </div>
+        </div>
+        <div class="h-screen flex flex-col bg-white overflow-hidden text-slate-800" id="exam-ui-root"></div>
+        
+        <!-- Pause Screen -->
+        <div id="pause-screen" class="fixed inset-0 z-[10006] bg-slate-900/90 hidden flex flex-col items-center justify-center text-center p-6 backdrop-blur-lg text-white">
+            <div class="w-20 h-20 md:w-24 md:h-24 bg-orange-50 text-white rounded-full flex items-center justify-center mb-6 shadow-2xl shadow-orange-500/20">
+                <i data-lucide="pause-circle" class="w-10 h-10 md:w-12 md:h-12 text-orange-600"></i>
+            </div>
+            <h2 class="text-2xl md:text-3xl font-black uppercase tracking-tighter mb-2">Ujian Ditangguhkan</h2>
+            <p class="text-slate-400 max-w-xs mx-auto text-xs md:text-sm leading-relaxed">Pengawas sedang menghentikan sementara proses ujian. Harap tetap tenang dan tunggu instruksi selanjutnya.</p>
+        </div>
+    </div>
+
+    <!-- NOTIFIKASI TOAST -->
+    <div id="toast-container" class="fixed bottom-4 right-4 left-4 sm:left-auto z-[99999] flex flex-col gap-2"></div>
+
+    <script>
+        /**
+         * GLOBAL STATE
+         */
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'edusecure-pro';
+        
+        let state = {
+            view: 'login',
+            user: null,
+            examActive: true,
+            monitoringLayout: 'grid',
+            editingStudentId: null, 
+            studentToDeleteId: null, 
+            settings: {
+                duration: 60,
+                examDate: new Date().toISOString().split('T')[0],
+                author: "Administrator Guru",
+                schoolName: "EduSecure CBT Pro",
+                logo: "",
+                scriptUrl: "" // URL Google Apps Script
+            },
+            questions: [
+                {
+                    id: "q1",
+                    type: "pg",
+                    introText: "Pelajari gambar di bawah ini dengan seksama!",
+                    imageUrl: "https://images.unsplash.com/photo-1541075217473-93119871682d?auto=format&fit=crop&q=80&w=800",
+                    imagePosition: "center",
+                    imageWrap: "no-wrap",
+                    imageSize: 60,
+                    questionText: "Proses transpirasi pada siklus hidrologi ditunjukkan oleh...",
+                    options: ["Penguapan laut", "Penguapan tumbuhan", "Pembentukan awan", "Hujan", "Peresapan tanah"],
+                    correctAnswer: 1, 
+                    weight: 5
+                }
+            ],
+            students: [
+                { id: 's1', name: "Budi Santoso", kelas: "XII MIPA 1", pass: "siswa123", results: null, manualScore: null, violations: 0, status: 'idle', progress: 0, currentScore: 0, lastActivity: null },
+                { id: 's2', name: "Siti Aminah", kelas: "XII MIPA 2", pass: "siswa123", results: null, manualScore: null, violations: 0, status: 'idle', progress: 0, currentScore: 0, lastActivity: null }
+            ],
+            examProgress: { 
+                currentQuestionIndex: 0, 
+                shuffledOrder: [], 
+                answers: {}, 
+                violations: 0, 
+                timeRemaining: 0,
+                isNavOpen: false 
+            },
+            currentFormImg: "",
+            editingId: null,
+            selectedStudentForDetail: null
+        };
+
+        /**
+         * AUTH OBJECT
+         */
+        const auth = {
+            login() {
+                const id = document.getElementById('login-id').value;
+                const pass = document.getElementById('login-pass').value;
+                if (id === 'guru' && pass === 'guru123') {
+                    state.user = { name: 'Administrator Guru', role: 'teacher' };
+                    state.view = 'teacher-dashboard';
+                    coreApp.showToast("Login Guru Berhasil!", "success");
+                } else {
+                    const std = state.students.find(s => s.name === id && s.pass === pass);
+                    if (std) {
+                        state.user = { id: std.id, name: std.name, kelas: std.kelas, role: 'student' };
+                        state.view = 'student-dashboard';
+                        coreApp.showToast(`Halo ${std.name}, Selamat mengerjakan!`, "success");
+                    } else {
+                        coreApp.showToast("Kredensial salah!", "error");
+                        return;
+                    }
+                }
+                coreApp.render();
+            },
+            showLogoutConfirm() { 
+                const lm = document.getElementById('logout-modal');
+                if(lm) lm.classList.remove('hidden'); 
+            },
+            hideLogoutConfirm() { 
+                const lm = document.getElementById('logout-modal');
+                if(lm) lm.classList.add('hidden'); 
+            },
+            executeLogout() {
+                state.user = null; state.view = 'login';
+                this.hideLogoutConfirm(); coreApp.render();
+                coreApp.showToast("Anda telah keluar dari sistem secara aman.", "success");
+            }
+        };
+
+        /**
+         * CORE APP OBJECT
+         */
+        const coreApp = {
+            init() {
+                lucide.createIcons();
+                this.updateClock();
+                this.setupFullscreenListener();
+                this.setupDraggableCamera();
+                setInterval(() => this.updateClock(), 1000);
+                setTimeout(() => {
+                    const ls = document.getElementById('loading-screen');
+                    if(ls) ls.style.display = 'none';
+                    this.render();
+                }, 1000);
+            },
+
+            updateClock() {
+                const clockEl = document.getElementById('real-time-clock');
+                if (clockEl) {
+                    const now = new Date();
+                    clockEl.innerText = now.toLocaleString('id-ID', { 
+                        weekday: 'short',  day: 'numeric', month: 'short', year: 'numeric',
+                        hour: '2-digit', minute: '2-digit', second: '2-digit'
+                    }) + ' WIB';
+                }
+            },
+
+            setupFullscreenListener() {
+                document.addEventListener('fullscreenchange', () => {
+                    if (!document.fullscreenElement && state.view === 'student-exam') {
+                        state.examProgress.violations++;
+                        const fm = document.getElementById('fullscreen-modal');
+                        if(fm) fm.classList.remove('hidden');
+                        this.showToast("Pelanggaran: Keluar dari Fullscreen!", "error");
+                    }
+                });
+            },
+
+            setupDraggableCamera() {
+                const cam = document.getElementById("camera-container");
+                if(!cam) return;
+                let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+                
+                cam.onmousedown = dragMouseDown;
+                cam.ontouchstart = dragMouseDown;
+
+                function dragMouseDown(e) {
+                    e = e || window.event;
+                    if(e.type !== 'touchstart') e.preventDefault();
+                    pos3 = (e.clientX !== undefined) ? e.clientX : (e.touches ? e.touches[0].clientX : 0);
+                    pos4 = (e.clientY !== undefined) ? e.clientY : (e.touches ? e.touches[0].clientY : 0);
+                    document.onmouseup = closeDragElement;
+                    document.onmousemove = elementDrag;
+                    document.ontouchend = closeDragElement;
+                    document.ontouchmove = elementDrag;
+                }
+
+                function elementDrag(e) {
+                    e = e || window.event;
+                    let clientX = (e.clientX !== undefined) ? e.clientX : (e.touches ? e.touches[0].clientX : 0);
+                    let clientY = (e.clientY !== undefined) ? e.clientY : (e.touches ? e.touches[0].clientY : 0);
+                    pos1 = pos3 - clientX;
+                    pos2 = pos4 - clientY;
+                    pos3 = clientX;
+                    pos4 = clientY;
+                    cam.style.top = (cam.offsetTop - pos2) + "px";
+                    cam.style.left = (cam.offsetLeft - pos1) + "px";
+                }
+
+                function closeDragElement() {
+                    document.onmouseup = null;
+                    document.onmousemove = null;
+                    document.ontouchend = null;
+                    document.ontouchmove = null;
+                }
+            },
+
+            updateBranding() {
+                const schoolNames = document.querySelectorAll('#display-school-name, #footer-school-name');
+                schoolNames.forEach(el => el.innerText = state.settings.schoolName);
+                
+                const logoContainer = document.getElementById('school-logo-header');
+                if (state.settings.logo) {
+                    logoContainer.innerHTML = `<img src="${state.settings.logo}" class="w-full h-full object-cover">`;
+                } else {
+                    logoContainer.innerHTML = `<i data-lucide="shield-check" class="w-5 h-5 md:w-7 md:h-7 text-white"></i>`;
+                    lucide.createIcons();
+                }
+            },
+
+            render() {
+                const container = document.getElementById('view-container');
+                const header = document.getElementById('main-header');
+                const footer = document.getElementById('main-footer');
+
+                if (state.user && state.user.role === 'teacher') {
+                    if(header) header.classList.remove('hidden');
+                    if(footer) footer.classList.remove('hidden');
+                    const userNameEl = document.getElementById('header-user-name');
+                    if(userNameEl) userNameEl.innerText = state.user.name;
+                    this.updateBranding();
+                } else {
+                    if(header) header.classList.add('hidden');
+                    if(footer) footer.classList.add('hidden');
+                }
+
+                if(container) container.innerHTML = '';
+                
+                switch(state.view) {
+                    case 'login': this.viewLogin(container); break;
+                    case 'teacher-dashboard': teacher.viewDashboard(container); break;
+                    case 'teacher-questions': teacher.viewQuestions(container); break;
+                    case 'teacher-students': teacher.viewStudents(container); break;
+                    case 'teacher-monitoring': teacher.viewMonitoring(container); break;
+                    case 'teacher-results': teacher.viewResults(container); break;
+                    case 'teacher-student-detail': teacher.viewStudentDetail(container); break;
+                    case 'teacher-settings': teacher.viewSettings(container); break;
+                    case 'student-dashboard': student.viewDashboard(container); break;
+                    default: this.viewLogin(container);
+                }
+                lucide.createIcons();
+            },
+
+            viewLogin(container) {
+                container.innerHTML = `
+                <div class="w-full flex items-center justify-center py-6 md:py-10 fade-in text-slate-800">
+                    <div class="w-full max-w-[22rem] bg-white rounded-[2.5rem] shadow-2xl overflow-hidden border border-slate-100 flex flex-col transition-all">
+                        <div class="gradient-bg p-6 md:p-8 text-center text-white relative overflow-hidden flex-shrink-0">
+                            <div class="absolute -top-12 -right-12 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
+                            <div class="relative z-10 flex flex-col items-center">
+                                <div class="w-14 h-14 md:w-16 md:h-16 bg-white/20 rounded-full flex items-center justify-center mb-4 backdrop-blur-md border border-white/30 shadow-inner">
+                                    <i data-lucide="shield-check" class="w-7 h-7 md:w-8 md:h-8 text-white"></i>
+                                </div>
+                                <h2 class="text-lg md:text-xl font-extrabold uppercase tracking-tight leading-none text-white">EduSecure</h2>
+                                <p class="text-blue-100 text-[8px] md:text-[9px] mt-2 font-bold uppercase tracking-widest opacity-90 text-blue-100">CBT Pro Integrated System</p>
+                            </div>
+                        </div>
+                        <div class="p-6 md:p-8 space-y-4 md:space-y-5 bg-white text-slate-800">
+                            <div>
+                                <label class="block text-[8px] md:text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-slate-400">Nama / Username</label>
+                                <div class="relative group">
+                                    <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                                        <i data-lucide="user" class="w-3.5 h-3.5 md:w-4 md:h-4 text-slate-400"></i>
+                                    </span>
+                                    <input type="text" id="login-id" class="w-full pl-11 pr-5 py-2.5 md:py-3 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50 text-xs md:text-sm font-medium text-slate-800" placeholder="Masukkan nama">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[8px] md:text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1 text-slate-400">Kata Sandi</label>
+                                <div class="relative group text-slate-800">
+                                    <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-slate-400">
+                                        <i data-lucide="lock-keyhole" class="w-3.5 h-3.5 md:w-4 md:h-4"></i>
+                                    </span>
+                                    <input type="password" id="login-pass" class="w-full pl-11 pr-5 py-2.5 md:py-3 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50 text-xs md:text-sm font-medium text-slate-800" placeholder="••••••••">
+                                </div>
+                            </div>
+                            <button onclick="auth.login()" class="w-full gradient-bg hover:opacity-95 active:scale-[0.97] text-white font-black py-3 md:py-3.5 rounded-2xl transition shadow-xl shadow-blue-200 flex items-center justify-center gap-2 mt-2 uppercase tracking-widest text-[9px] md:text-[10px] text-white">
+                                <i data-lucide="log-in" class="w-3.5 h-3.5 md:w-4 md:h-4 text-white"></i> Masuk Sistem
+                            </button>
+                            <div class="flex items-center justify-center gap-2 pt-2 text-slate-800">
+                                <span class="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse text-green-500"></span>
+                                <span class="text-[8px] text-slate-400 font-bold tracking-widest uppercase text-slate-400">Secure Server Active</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                `;
+            },
+
+            showToast(msg, type = 'info') {
+                const container = document.getElementById('toast-container');
+                if(!container) return;
+                const toast = document.createElement('div');
+                const colors = { info: 'bg-blue-600', success: 'bg-green-600', error: 'bg-red-600', warning: 'bg-orange-500' };
+                toast.className = `${colors[type]} text-white px-5 py-3 rounded-2xl shadow-2xl fade-in flex items-center gap-3 border border-white/20 text-white`;
+                toast.innerHTML = `<i data-lucide="info" class="w-4 h-4 md:w-5 md:h-5 text-white"></i><span class="font-bold text-[10px] md:text-xs tracking-wide text-white">${msg}</span>`;
+                container.appendChild(toast); lucide.createIcons();
+                setTimeout(() => { toast.classList.add('opacity-0', 'transition-opacity', 'duration-500'); setTimeout(() => toast.remove(), 500); }, 3000);
+            }
+        };
+
+        const teacher = {
+            viewDashboard(container) {
+                container.innerHTML = `
+                <div class="fade-in space-y-6 w-full max-w-5xl py-4 text-slate-800">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <h2 class="text-xl md:text-3xl font-extrabold text-slate-800 tracking-tight">Dashboard Utama</h2>
+                        <div class="bg-blue-100 text-blue-700 px-4 py-1 rounded-full text-[9px] md:text-[10px] font-black uppercase tracking-widest">Administrator</div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
+                        <div onclick="state.view='teacher-questions'; coreApp.render()" class="bg-white p-6 rounded-[2rem] border border-slate-200 hover:border-blue-500 cursor-pointer shadow-sm hover:shadow-xl transition-all group">
+                            <div class="w-12 h-12 md:w-14 md:h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mb-5 group-hover:bg-blue-600 group-hover:text-white transition-all"><i data-lucide="database" class="w-5 h-5 md:w-6 md:h-6 group-hover:text-white"></i></div>
+                            <h3 class="font-bold text-base md:text-lg">Database Soal</h3>
+                            <p class="text-slate-400 text-[10px] md:text-xs mt-2 leading-relaxed">Manajemen bank soal dan impor excel.</p>
+                        </div>
+                        <div onclick="state.view='teacher-results'; coreApp.render()" class="bg-white p-6 rounded-[2rem] border border-slate-200 hover:border-green-500 cursor-pointer shadow-sm hover:shadow-xl transition-all group">
+                            <div class="w-12 h-12 md:w-14 md:h-14 bg-green-50 text-green-600 rounded-2xl flex items-center justify-center mb-5 group-hover:bg-green-600 group-hover:text-white transition-all"><i data-lucide="bar-chart-3" class="w-5 h-5 md:w-6 md:h-6 group-hover:text-white"></i></div>
+                            <h3 class="font-bold text-base md:text-lg">Hasil & Nilai</h3>
+                            <p class="text-slate-400 text-[10px] md:text-xs mt-2 leading-relaxed">Lihat lembar jawaban & nilai akhir.</p>
+                        </div>
+                        <div onclick="state.view='teacher-students'; coreApp.render()" class="bg-white p-6 rounded-[2rem] border border-slate-200 hover:border-indigo-500 cursor-pointer shadow-sm hover:shadow-xl transition-all group">
+                            <div class="w-12 h-12 md:w-14 md:h-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mb-5 group-hover:bg-indigo-600 group-hover:text-white transition-all"><i data-lucide="users" class="w-5 h-5 md:w-6 md:h-6 group-hover:text-white"></i></div>
+                            <h3 class="font-bold text-base md:text-lg">Data Siswa</h3>
+                            <p class="text-slate-400 text-[10px] md:text-xs mt-2 leading-relaxed">Kelola akun dan kelas peserta.</p>
+                        </div>
+                        <div onclick="state.view='teacher-monitoring'; coreApp.render()" class="bg-white p-6 rounded-[2rem] border border-slate-200 hover:border-red-500 cursor-pointer shadow-sm hover:shadow-xl transition-all group">
+                            <div class="w-12 h-12 md:w-14 md:h-14 bg-red-50 text-red-600 rounded-2xl flex items-center justify-center mb-5 group-hover:bg-red-600 group-hover:text-white transition-all"><i data-lucide="video" class="w-5 h-5 md:w-6 md:h-6 group-hover:text-white"></i></div>
+                            <h3 class="font-bold text-base md:text-lg">Monitoring</h3>
+                            <p class="text-slate-400 text-[10px] md:text-xs mt-2 leading-relaxed">Kontrol ujian & kamera real-time.</p>
+                        </div>
+                        <div onclick="state.view='teacher-settings'; coreApp.render()" class="bg-white p-6 rounded-[2rem] border border-slate-200 hover:border-orange-500 cursor-pointer shadow-sm hover:shadow-xl transition-all group">
+                            <div class="w-12 h-12 md:w-14 md:h-14 bg-orange-50 text-orange-600 rounded-2xl flex items-center justify-center mb-5 group-hover:bg-orange-600 group-hover:text-white transition-all"><i data-lucide="settings" class="w-5 h-5 md:w-6 md:h-6 group-hover:text-white"></i></div>
+                            <h3 class="font-bold text-base md:text-lg">Pengaturan</h3>
+                            <p class="text-slate-400 text-[10px] md:text-xs mt-2 leading-relaxed">Logo, waktu, dan nama sekolah.</p>
+                        </div>
+                    </div>
+                </div>
+                `;
+            },
+
+            viewMonitoring(container) {
+                container.innerHTML = `
+                <div class="fade-in space-y-6 w-full max-w-7xl py-4 text-slate-800">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 text-slate-800">
+                        <button onclick="teacher.stopMonitoringCam(); state.view='teacher-dashboard'; coreApp.render()" class="btn-kembali !mb-0 text-slate-400"><i data-lucide="arrow-left" class="w-4 h-4 text-slate-400"></i> Dashboard</button>
+                        
+                        <div class="flex flex-wrap items-center gap-3 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm w-full md:w-auto">
+                            <button onclick="teacher.toggleAllExams(false)" class="flex-grow md:flex-none px-3 py-2 bg-red-100 text-red-700 hover:bg-red-600 hover:text-white rounded-xl text-[9px] font-black uppercase transition-all flex items-center justify-center gap-2">
+                                <i data-lucide="pause" class="w-3 h-3"></i> Hentikan Semua
+                            </button>
+                            <button onclick="teacher.toggleAllExams(true)" class="flex-grow md:flex-none px-3 py-2 bg-green-100 text-green-700 hover:bg-green-600 hover:text-white rounded-xl text-[9px] font-black uppercase transition-all flex items-center justify-center gap-2">
+                                <i data-lucide="play" class="w-3 h-3"></i> Lanjutkan Semua
+                            </button>
+                            <div class="hidden md:block h-8 w-px bg-slate-100 mx-1"></div>
+                            <div class="flex items-center gap-1 bg-slate-50 p-1 rounded-lg w-full md:w-auto justify-center">
+                                <button onclick="teacher.setLayout('grid')" class="flex-1 md:flex-none p-1.5 md:p-2 rounded-lg ${state.monitoringLayout === 'grid' ? 'bg-white shadow text-blue-600' : 'text-slate-400'} transition-all"><i data-lucide="layout-grid" class="w-4 h-4 mx-auto"></i></button>
+                                <button onclick="teacher.setLayout('table')" class="flex-1 md:flex-none p-1.5 md:p-2 rounded-lg ${state.monitoringLayout === 'table' ? 'bg-white shadow text-blue-600' : 'text-slate-400'} transition-all text-slate-800"><i data-lucide="list" class="w-4 h-4 mx-auto"></i></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="monitoring-grid" class="${state.monitoringLayout === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6' : 'space-y-4'}">
+                        ${state.students.map(s => this.renderMonitorItem(s)).join('')}
+                    </div>
+                </div>
+                `;
+                lucide.createIcons();
+                this.refreshMonitorFeeds();
+            },
+
+            renderMonitorItem(s) {
+                const isOnline = s.status === 'testing';
+                const progressWidth = s.progress + '%';
+                
+                if (state.monitoringLayout === 'grid') {
+                    return `
+                    <div class="bg-white rounded-[2rem] border-2 ${s.violations > 0 ? 'border-red-100 shadow-red-50' : 'border-slate-100'} shadow-xl overflow-hidden flex flex-col group hover:border-blue-400 transition-all duration-300">
+                        <div class="aspect-video bg-slate-900 relative monitor-card">
+                            <video id="video-feed-${s.id}" autoplay muted playsinline></video>
+                            <div class="absolute top-2 left-2 bg-black/60 backdrop-blur-md text-white px-2 py-0.5 rounded-lg text-[7px] font-black uppercase flex items-center gap-1">
+                                <span class="w-1 h-1 ${isOnline ? 'bg-green-500 animate-pulse' : 'bg-slate-500'} rounded-full"></span> 
+                                ${isOnline ? 'Active' : 'Offline'}
+                            </div>
+                            ${s.violations > 0 ? `<div class="absolute top-2 right-2 bg-red-600 text-white px-1.5 py-0.5 rounded text-[7px] font-black">! ${s.violations} ERR</div>` : ''}
+                        </div>
+                        <div class="p-4 flex-grow">
+                            <div class="flex flex-col">
+                                <h4 class="font-bold text-slate-800 text-xs truncate uppercase tracking-tight">${s.name}</h4>
+                                <span class="text-[8px] font-black text-blue-500 uppercase tracking-widest opacity-70">${s.kelas || '-'}</span>
+                            </div>
+                            <div class="flex items-center justify-between mt-3 mb-1.5">
+                                <span class="text-[8px] font-bold text-slate-400 uppercase tracking-widest">Progress</span>
+                                <span class="text-[9px] font-black text-blue-600">${s.progress}%</span>
+                            </div>
+                            <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-3">
+                                <div class="h-full bg-blue-600 transition-all duration-1000" style="width: ${progressWidth}"></div>
+                            </div>
+                            <div class="flex items-center justify-between p-2 bg-slate-50 rounded-xl mb-4 border border-slate-100">
+                                <div class="text-center flex-1">
+                                    <p class="text-[6px] text-slate-400 font-bold uppercase">Nilai</p>
+                                    <p class="text-xs font-black text-slate-700">${s.currentScore}</p>
+                                </div>
+                                <div class="h-4 w-px bg-slate-200"></div>
+                                <div class="text-center flex-1">
+                                    <p class="text-[6px] text-slate-400 font-bold uppercase">Exit</p>
+                                    <p class="text-xs font-black text-red-500">${s.violations}</p>
+                                </div>
+                            </div>
+                            <button onclick="teacher.toggleStudentExam('${s.id}')" class="w-full py-2 rounded-xl text-[8px] font-black uppercase tracking-widest ${state.examActive ? 'bg-orange-50 text-orange-600 hover:bg-orange-600 hover:text-white' : 'bg-green-50 text-green-600 hover:bg-green-600 hover:text-white'} transition-all border border-current">
+                                ${state.examActive ? 'Tangguhkan' : 'Lanjutkan'}
+                            </button>
+                        </div>
+                    </div>
+                    `;
+                } else {
+                    return `
+                    <div class="bg-white p-3 rounded-2xl border border-slate-200 flex items-center gap-4 shadow-sm hover:shadow-md transition-all text-slate-800">
+                        <div class="w-10 h-10 bg-slate-900 rounded-xl overflow-hidden border border-slate-700 monitor-card flex-shrink-0">
+                            <video id="video-feed-${s.id}" autoplay muted playsinline></video>
+                        </div>
+                        <div class="flex-grow overflow-hidden">
+                            <div class="flex items-center gap-2">
+                                <h4 class="font-bold text-slate-800 text-[10px] md:text-xs uppercase truncate">${s.name}</h4>
+                                <span class="text-[7px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-black uppercase">${s.kelas || '-'}</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
+                                <div class="w-20 md:w-32 h-1 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-blue-600" style="width: ${progressWidth}"></div></div>
+                                <span class="text-[8px] font-bold text-blue-600">${s.progress}%</span>
+                                <span class="text-[8px] font-bold text-slate-400">Score: <b class="text-orange-600">${s.currentScore}</b></span>
+                                <span class="text-[8px] font-bold ${s.violations > 0 ? 'text-red-600' : 'text-slate-300'}">Exit: ${s.violations}</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="teacher.toggleStudentExam('${s.id}')" class="p-2 bg-slate-50 rounded-xl hover:bg-orange-600 hover:text-white transition-all text-slate-400"><i data-lucide="${state.examActive ? 'pause' : 'play'}" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                    </div>
+                    `;
+                }
+            },
+
+            setLayout(layout) {
+                state.monitoringLayout = layout;
+                this.viewMonitoring(document.getElementById('view-container'));
+            },
+
+            toggleAllExams(active) {
+                state.examActive = active;
+                const ps = document.getElementById('pause-screen');
+                if(ps) ps.classList.toggle('hidden', active);
+                coreApp.showToast(active ? "Ujian Dilanjutkan!" : "Semua Ujian Dihentikan!", active ? "success" : "warning");
+                this.viewMonitoring(document.getElementById('view-container'));
+            },
+
+            toggleStudentExam(id) {
+                coreApp.showToast("Fungsi kontrol individu tersimulasi", "info");
+            },
+
+            async refreshMonitorFeeds() {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                    state.students.forEach(s => {
+                        const videoEl = document.getElementById(`video-feed-${s.id}`);
+                        if (videoEl) videoEl.srcObject = stream;
+                    });
+                } catch (e) { console.log("Cam access denied."); }
+            },
+
+            stopMonitoringCam() {
+                state.students.forEach(s => {
+                    const videoEl = document.getElementById(`video-feed-${s.id}`);
+                    if (videoEl && videoEl.srcObject) videoEl.srcObject.getTracks().forEach(t => t.stop());
+                });
+            },
+
+            viewQuestions(container) {
+                container.innerHTML = `
+                <div class="fade-in space-y-6 w-full max-w-7xl py-4 text-slate-800">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <button onclick="state.view='teacher-dashboard'; coreApp.render()" class="btn-kembali !mb-0 text-slate-400"><i data-lucide="arrow-left" class="w-4 h-4 text-slate-400"></i> Dashboard</button>
+                        <button onclick="teacher.showQChoiceModal()" class="w-full sm:w-auto bg-blue-600 text-white px-6 py-2 rounded-xl text-[9px] md:text-[10px] font-black flex items-center justify-center gap-2 shadow-lg transition uppercase tracking-widest"><i data-lucide="file-plus-2" class="w-4 h-4 text-white"></i> Impor/Tambah Soal</button>
+                    </div>
+                    <div class="flex items-center justify-between">
+                         <h2 class="text-xl md:text-2xl font-bold tracking-tight">Database Soal</h2>
+                         <div class="text-[9px] md:text-[10px] font-bold text-slate-400 uppercase bg-white px-3 py-1 rounded-full border border-slate-200">Total: ${state.questions.length}</div>
+                    </div>
+                    <div class="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden text-slate-800">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse spreadsheet-table">
+                                <thead>
+                                    <tr class="bg-slate-900 text-white text-[9px] md:text-[10px] font-black uppercase tracking-widest">
+                                        <th class="p-3 text-center w-10 border-r border-slate-700">#</th>
+                                        <th class="p-3 w-16 md:w-20 border-r border-slate-700 text-center">Tipe</th>
+                                        <th class="p-3 border-r border-slate-700">Pertanyaan</th>
+                                        <th class="p-3 w-12 md:w-16 border-r border-slate-700 text-center">Kunci</th>
+                                        <th class="p-3 w-20 md:w-24 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="text-[10px] md:text-xs text-slate-800">
+                                    ${state.questions.length === 0 ? `<tr><td colspan="5" class="p-10 text-center text-slate-300 font-bold italic">Kosong.</td></tr>` : ''}
+                                    ${state.questions.map((q, i) => `
+                                        <tr class="border-b border-slate-50 hover:bg-blue-50 transition">
+                                            <td class="p-3 text-center font-black text-slate-400 border-r border-slate-50">${i+1}</td>
+                                            <td class="p-3 text-center border-r border-slate-50"><span class="px-2 py-0.5 rounded-full font-black text-[8px] uppercase border ${q.type === 'pg' ? 'bg-blue-50 text-blue-600 border-blue-100' : 'bg-indigo-50 text-indigo-600 border-indigo-100'}">${q.type}</span></td>
+                                            <td class="p-3 border-r border-slate-50 font-bold text-slate-700 truncate">${q.questionText}</td>
+                                            <td class="p-3 text-center border-r border-slate-50 font-black text-orange-600 italic uppercase">${q.type === 'pg' ? String.fromCharCode(65 + q.correctAnswer) : 'Essay'}</td>
+                                            <td class="p-3">
+                                                <div class="flex justify-center gap-1.5">
+                                                    <button onclick="teacher.showQuestionModal('${q.id}')" class="p-2 rounded-lg bg-blue-50 text-blue-500 hover:bg-blue-600 hover:text-white transition"><i data-lucide="edit-3" class="text-blue-500"></i></button>
+                                                    <button onclick="teacher.deleteQuestion('${q.id}')" class="p-2 rounded-lg bg-red-50 text-red-400 hover:bg-red-500 hover:text-white transition"><i data-lucide="trash-2" class="text-red-400"></i></button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                `;
+                lucide.createIcons();
+            },
+            showQChoiceModal() { document.getElementById('q-choice-modal').classList.remove('hidden'); },
+            hideQChoiceModal() { document.getElementById('q-choice-modal').classList.add('hidden'); },
+            showExcelModal() { 
+                this.hideQChoiceModal(); 
+                const em = document.getElementById('excel-modal');
+                if(em) em.classList.remove('hidden'); 
+                lucide.createIcons(); 
+            },
+            hideExcelModal() { 
+                const em = document.getElementById('excel-modal');
+                if(em) em.classList.add('hidden'); 
+            },
+            showQuestionModal(qId = null) {
+                this.hideQChoiceModal();
+                state.editingId = qId;
+                const qm = document.getElementById('q-modal');
+                if(qm) qm.classList.remove('hidden');
+                if (qId) {
+                    const q = state.questions.find(item => item.id === qId);
+                    document.getElementById('modal-title-text').innerText = "Update Soal";
+                    document.getElementById('form-type').value = q.type;
+                    document.getElementById('form-intro').value = q.introText || "";
+                    document.getElementById('form-question').value = q.questionText;
+                    if (q.type === 'pg') {
+                        document.getElementById('form-opt-count').value = q.options.length;
+                        this.renderOptionInputs();
+                        const optInputs = document.querySelectorAll('.form-opt-text');
+                        optInputs.forEach((input, i) => input.value = q.options[i] || "");
+                        const radios = document.querySelectorAll('input[name="correct-ans"]');
+                        if (radios[q.correctAnswer]) radios[q.correctAnswer].checked = true;
+                    }
+                    if(q.imageUrl) {
+                        document.getElementById('toggle-media').checked = true;
+                        state.currentFormImg = q.imageUrl;
+                        document.getElementById('form-img-pos').value = q.imagePosition || 'center';
+                        document.getElementById('form-img-wrap').value = q.imageWrap || 'no-wrap';
+                        document.getElementById('form-img-size').value = q.imageSize || 100;
+                    } else {
+                        document.getElementById('toggle-media').checked = false;
+                        state.currentFormImg = "";
+                    }
+                } else {
+                    document.getElementById('modal-title-text').innerText = "Buat Soal Manual";
+                    document.getElementById('form-intro').value = "";
+                    document.getElementById('form-question').value = "";
+                    document.getElementById('toggle-media').checked = false;
+                    document.getElementById('form-img-size').value = 100;
+                    state.currentFormImg = "";
+                    this.renderOptionInputs();
+                }
+                this.toggleTypeUI();
+                this.toggleMediaUI();
+                this.updatePreview();
+                lucide.createIcons();
+            },
+            hideQuestionModal() { 
+                const qm = document.getElementById('q-modal');
+                if(qm) qm.classList.add('hidden'); 
+                state.editingId = null; 
+            },
+            toggleTypeUI() {
+                const type = document.getElementById('form-type').value;
+                const pcc = document.getElementById('pg-count-container');
+                const os = document.getElementById('options-section');
+                if(pcc) pcc.classList.toggle('hidden', type !== 'pg');
+                if(os) os.classList.toggle('hidden', type !== 'pg');
+                this.updatePreview();
+            },
+            toggleMediaUI() { 
+                const mcp = document.getElementById('media-config-panel');
+                const tm = document.getElementById('toggle-media');
+                if(mcp && tm) mcp.classList.toggle('hidden', !tm.checked); 
+                this.updatePreview(); 
+            },
+            renderOptionInputs() {
+                const count = parseInt(document.getElementById('form-opt-count').value);
+                const section = document.getElementById('options-section');
+                let html = `<label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-3 ml-1">Opsi & Kunci</label>`;
+                for(let i=0; i<count; i++) {
+                    const char = String.fromCharCode(65 + i);
+                    html += `<div class="flex items-center gap-3 bg-slate-50 p-2 rounded-2xl border border-slate-100 mb-2 text-slate-800"><input type="radio" name="correct-ans" value="${i}" ${i === 0 ? 'checked' : ''} onchange="teacher.updatePreview()" class="text-slate-800"><span class="font-bold text-slate-400 text-xs w-4 text-center">${char}</span><input type="text" class="form-opt-text flex-grow px-3 py-1.5 border rounded-xl text-xs outline-none focus:ring-1 focus:ring-blue-500 bg-white text-slate-800" placeholder="Opsi..." oninput="teacher.updatePreview()"></div>`;
+                }
+                section.innerHTML = html;
+                this.updatePreview();
+            },
+            handleImageUpload(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => { state.currentFormImg = e.target.result; this.updatePreview(); };
+                reader.readAsDataURL(file);
+            },
+            updatePreview() {
+                const preview = document.getElementById('q-preview');
+                if(!preview) return;
+                const intro = document.getElementById('form-intro').value;
+                const question = document.getElementById('form-question').value;
+                const type = document.getElementById('form-type').value;
+                const size = document.getElementById('form-img-size').value;
+                const wrap = document.getElementById('form-img-wrap').value;
+                const pos = document.getElementById('form-img-pos').value;
+                
+                const indicator = document.getElementById('size-indicator');
+                if(indicator) indicator.innerText = size + '%';
+
+                let mediaHtml = '';
+                const tm = document.getElementById('toggle-media');
+                if (tm && tm.checked && state.currentFormImg) {
+                    let layoutClass = 'img-block-center';
+                    if(wrap === 'wrap-left') layoutClass = 'img-wrap-left';
+                    else if(wrap === 'wrap-right') layoutClass = 'img-wrap-right';
+                    else {
+                        if(pos === 'left') layoutClass = 'img-block-left';
+                        else if(pos === 'right') layoutClass = 'img-block-right';
+                    }
+                    mediaHtml = `<div class="${layoutClass}" style="width: ${size}%"><img src="${state.currentFormImg}" class="rounded-2xl shadow border w-full h-auto mx-auto"></div>`;
+                }
+                
+                let optionsHtml = '';
+                if (type === 'pg') {
+                    const optInputs = document.querySelectorAll('.form-opt-text');
+                    optionsHtml = `<div class="mt-4 md:mt-6 space-y-2 md:space-y-3">`;
+                    optInputs.forEach((input, i) => { optionsHtml += `<div class="flex items-center gap-3 p-3 border border-slate-100 rounded-2xl bg-slate-50/50"><div class="w-6 h-6 md:w-8 md:h-8 rounded-xl bg-white border border-slate-200 flex items-center justify-center font-bold text-[10px] text-slate-400">${String.fromCharCode(65+i)}</div><p class="text-[10px] md:text-xs text-slate-600 font-semibold">${input.value || '...'}</p></div>`; });
+                    optionsHtml += `</div>`;
+                } else { optionsHtml = `<div class="mt-6 text-slate-800"><textarea class="w-full p-4 border-2 border-dashed border-slate-200 rounded-[2rem] text-xs bg-slate-50 italic text-slate-400 h-24" disabled>Siswa akan mengetik jawaban di sini...</textarea></div>`; }
+                
+                preview.innerHTML = `
+                    <div class="text-slate-700 fade-in">
+                        ${(wrap !== 'no-wrap' && intro) ? `<p class="text-xs md:text-sm mb-4 text-slate-500 font-medium">${intro}</p>` : ''}
+                        ${mediaHtml}
+                        ${(wrap === 'no-wrap' && intro) ? `<p class="text-xs md:text-sm mb-4 text-slate-500 font-medium">${intro}</p>` : ''}
+                        <div class="${wrap !== 'no-wrap' ? '' : 'clear-both'}"></div>
+                        <h3 class="text-sm md:text-lg font-bold mt-6 text-slate-800">${question || 'Tuliskan teks pertanyaan...'}</h3>
+                        ${optionsHtml}
+                    </div>`;
+            },
+            saveQuestion() {
+                const questionText = document.getElementById('form-question').value;
+                if (!questionText.trim()) return coreApp.showToast("Wajib isi pertanyaan!", "error");
+                const options = []; let correctAnswer = 0;
+                if (document.getElementById('form-type').value === 'pg') {
+                    document.querySelectorAll('.form-opt-text').forEach(inp => options.push(inp.value || "Opsi Kosong"));
+                    document.querySelectorAll('input[name="correct-ans"]').forEach((r, idx) => { if (r.checked) correctAnswer = idx; });
+                }
+                const tm = document.getElementById('toggle-media');
+                const qData = { 
+                    id: state.editingId || 'q-' + Date.now(), 
+                    type: document.getElementById('form-type').value, 
+                    introText: document.getElementById('form-intro').value, 
+                    questionText, 
+                    options, 
+                    correctAnswer, 
+                    weight: 1, 
+                    imageUrl: (tm && tm.checked) ? state.currentFormImg : null, 
+                    imagePosition: document.getElementById('form-img-pos').value,
+                    imageWrap: document.getElementById('form-img-wrap').value,
+                    imageSize: parseInt(document.getElementById('form-img-size').value)
+                };
+                if (state.editingId) state.questions[state.questions.findIndex(q => q.id === state.editingId)] = qData;
+                else state.questions.push(qData);
+                coreApp.showToast("Soal Disimpan!", "success");
+                this.hideQuestionModal(); this.viewQuestions(document.getElementById('view-container'));
+            },
+            downloadExcelTemplate() {
+                const data = [["Tipe", "Pengantar", "Pertanyaan", "Bobot", "Opsi A", "Opsi B", "Opsi C", "Opsi D", "Opsi E", "Kunci"], ["pg", "Pilihlah!", "Apa warna laut?", 5, "Biru", "Merah", "Kuning", "Hijau", "Ungu", "A"]];
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet(data);
+                XLSX.utils.book_append_sheet(wb, ws, "Template");
+                XLSX.writeFile(wb, "Template_EduSecure_Soal.xlsx");
+            },
+            handleExcelFile(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const json = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+                    json.forEach(row => {
+                        const type = (row['Tipe'] || 'pg').toLowerCase();
+                        let qData = { id: 'ex-' + Date.now() + Math.random(), type, introText: row['Pengantar'] || "", questionText: row['Pertanyaan'] || "", weight: row['Bobot'] || 1, imageSize: 100, imageWrap: 'no-wrap', imagePosition: 'center' };
+                        if (type === 'pg') {
+                            qData.options = [row['Opsi A'], row['Opsi B'], row['Opsi C'], row['Opsi D'], row['Opsi E']].filter(o => o !== undefined);
+                            const k = String(row['Kunci'] || 'A').toUpperCase();
+                            qData.correctAnswer = ['A','B','C','D','E'].indexOf(k);
+                        }
+                        state.questions.push(qData);
+                    });
+                    coreApp.showToast(`${json.length} Soal Diimpor!`, "success");
+                    this.hideExcelModal(); this.viewQuestions(document.getElementById('view-container'));
+                };
+                reader.readAsArrayBuffer(file);
+            },
+            
+            // FITUR IMPORT SISWA BARU
+            showStudentExcelModal() {
+                const sem = document.getElementById('student-excel-modal');
+                if(sem) sem.classList.remove('hidden');
+                lucide.createIcons();
+            },
+            hideStudentExcelModal() {
+                const sem = document.getElementById('student-excel-modal');
+                if(sem) sem.classList.add('hidden');
+            },
+            downloadStudentTemplate() {
+                const data = [["Nama Siswa", "Kelas", "Password"], ["Budi Santoso", "XII MIPA 1", "siswa123"], ["Siti Aminah", "XII MIPA 2", "siswa123"]];
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet(data);
+                XLSX.utils.book_append_sheet(wb, ws, "Daftar_Siswa");
+                XLSX.writeFile(wb, "Template_EduSecure_Siswa.xlsx");
+            },
+            handleStudentExcelFile(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const json = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+                    let importCount = 0;
+                    json.forEach(row => {
+                        const nama = row['Nama Siswa'] || row['Nama'];
+                        const kelas = row['Kelas'] || "-";
+                        const pass = row['Password'] || '12345';
+                        if(nama) {
+                            state.students.push({ 
+                                id: 'st-' + Date.now() + Math.random(), 
+                                name: nama, 
+                                kelas: String(kelas),
+                                pass: String(pass), 
+                                results: null, 
+                                manualScore: null, 
+                                violations: 0, 
+                                status: 'idle', 
+                                progress: 0, 
+                                currentScore: 0, 
+                                lastActivity: null 
+                            });
+                            importCount++;
+                        }
+                    });
+                    coreApp.showToast(`${importCount} Siswa Berhasil Diimpor!`, "success");
+                    this.hideStudentExcelModal();
+                    this.viewStudents(document.getElementById('view-container'));
+                };
+                reader.readAsArrayBuffer(file);
+            },
+
+            // FITUR TAMBAH SISWA MANUAL
+            showStudentManualModal() {
+                const smm = document.getElementById('student-manual-modal');
+                if(smm) {
+                    document.getElementById('manual-student-name').value = '';
+                    document.getElementById('manual-student-class').value = '';
+                    document.getElementById('manual-student-pass').value = '';
+                    smm.classList.remove('hidden');
+                }
+                lucide.createIcons();
+            },
+            hideStudentManualModal() {
+                const smm = document.getElementById('student-manual-modal');
+                if(smm) smm.classList.add('hidden');
+            },
+            saveManualStudent() {
+                const nameVal = document.getElementById('manual-student-name').value;
+                const classVal = document.getElementById('manual-student-class').value;
+                const passVal = document.getElementById('manual-student-pass').value;
+
+                if(!nameVal.trim() || !passVal.trim()) {
+                    return coreApp.showToast("Nama dan Password wajib diisi!", "error");
+                }
+
+                state.students.push({ 
+                    id: 'st-' + Date.now() + Math.random(), 
+                    name: nameVal, 
+                    kelas: classVal || "-",
+                    pass: String(passVal), 
+                    results: null, 
+                    manualScore: null, 
+                    violations: 0, 
+                    status: 'idle', 
+                    progress: 0, 
+                    currentScore: 0, 
+                    lastActivity: null 
+                });
+
+                coreApp.showToast("Akun siswa berhasil ditambahkan!", "success");
+                this.hideStudentManualModal();
+                this.viewStudents(document.getElementById('view-container'));
+            },
+
+            // LOGIKA EDIT INLINE SISWA
+            startEditStudent(id) {
+                state.editingStudentId = id;
+                this.viewStudents(document.getElementById('view-container'));
+            },
+            cancelEditStudent() {
+                state.editingStudentId = null;
+                this.viewStudents(document.getElementById('view-container'));
+            },
+            saveEditStudent(id) {
+                const nameVal = document.getElementById(`edit-name-${id}`).value;
+                const classVal = document.getElementById(`edit-class-${id}`).value;
+                const passVal = document.getElementById(`edit-pass-${id}`).value;
+
+                if(!nameVal.trim()) return coreApp.showToast("Nama tidak boleh kosong!", "error");
+
+                const idx = state.students.findIndex(s => s.id === id);
+                if(idx !== -1) {
+                    state.students[idx].name = nameVal;
+                    state.students[idx].kelas = classVal;
+                    state.students[idx].pass = passVal;
+                    coreApp.showToast("Data siswa diperbarui!", "success");
+                }
+                state.editingStudentId = null;
+                this.viewStudents(document.getElementById('view-container'));
+            },
+
+            // LOGIKA HAPUS SISWA DENGAN MODAL
+            showDeleteModal(id) {
+                state.studentToDeleteId = id;
+                const modal = document.getElementById('delete-student-modal');
+                if(modal) modal.classList.remove('hidden');
+                lucide.createIcons();
+            },
+            hideDeleteModal() {
+                state.studentToDeleteId = null;
+                const modal = document.getElementById('delete-student-modal');
+                if(modal) modal.classList.add('hidden');
+            },
+            executeDeleteStudent() {
+                if(state.studentToDeleteId) {
+                    state.students = state.students.filter(s => s.id !== state.studentToDeleteId);
+                    coreApp.showToast("Data siswa berhasil dihapus", "success");
+                    this.hideDeleteModal();
+                    this.viewStudents(document.getElementById('view-container'));
+                }
+            },
+
+            deleteQuestion(id) { if(confirm("Hapus?")) { state.questions = state.questions.filter(q => q.id !== id); this.viewQuestions(document.getElementById('view-container')); } },
+            
+            viewResults(container) {
+                container.innerHTML = `
+                <div class="fade-in space-y-6 w-full max-w-5xl py-4 text-slate-800">
+                    <button onclick="teacher.stopMonitoringCam(); state.view='teacher-dashboard'; coreApp.render()" class="btn-kembali !mb-0 text-slate-400"><i data-lucide="arrow-left" class="w-4 h-4 text-slate-400"></i> Dashboard</button>
+                    <h2 class="text-xl md:text-2xl font-bold text-slate-800 tracking-tight uppercase">Hasil Ujian</h2>
+                    <div class="bg-white rounded-[2rem] border border-slate-200 overflow-hidden shadow-sm">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs md:text-sm border-collapse">
+                                <thead class="bg-slate-50 text-slate-400 text-[9px] md:text-[10px] font-black uppercase">
+                                    <tr><th class="p-4 md:p-6 text-slate-800">Siswa</th><th class="p-4 md:p-6 text-center text-slate-800">Status</th><th class="p-4 md:p-6 text-center text-slate-800">Nilai</th><th class="p-4 md:p-6 text-center text-slate-800">Detail</th></tr>
+                                </thead>
+                                <tbody>
+                                    ${state.students.map(s => `
+                                        <tr class="border-t border-slate-100">
+                                            <td class="p-4 md:p-6">
+                                                <div class="flex flex-col">
+                                                    <span class="font-bold text-slate-700">${s.name}</span>
+                                                    <span class="text-[8px] font-black text-slate-400 uppercase tracking-widest">${s.kelas || '-'}</span>
+                                                </div>
+                                            </td>
+                                            <td class="p-4 md:p-6 text-center"><span class="px-2 py-0.5 rounded-full text-[8px] md:text-[9px] font-black uppercase ${s.results ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-400'}">${s.results ? 'Selesai' : 'Belum'}</span></td>
+                                            <td class="p-4 md:p-6 text-center font-mono font-black text-blue-600 text-base md:text-lg">${s.results ? s.currentScore : '--'}</td>
+                                            <td class="p-4 md:p-6 text-center"><button onclick="teacher.goToStudentDetail('${s.name}')" class="text-blue-600 hover:underline text-[9px] md:text-[10px] font-black uppercase">Lihat</button></td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                `;
+                lucide.createIcons();
+            },
+            goToStudentDetail(name) {
+                state.selectedStudentForDetail = state.students.find(s => s.name === name);
+                state.view = 'teacher-student-detail';
+                coreApp.render();
+            },
+            viewStudentDetail(container) {
+                const s = state.selectedStudentForDetail;
+                if(!s) return this.viewResults(container);
+                container.innerHTML = `<div class="fade-in space-y-6 w-full max-w-4xl py-4 text-slate-800"><button onclick="state.view='teacher-results'; coreApp.render()" class="btn-kembali text-slate-400"><i data-lucide="arrow-left" class="w-4 h-4 text-slate-400"></i> Kembali</button><div class="bg-white p-8 md:p-10 rounded-[2.5rem] text-center border-2 border-slate-100">
+                    <h3 class="text-xl md:text-2xl font-black text-slate-800 uppercase mb-1">${s.name}</h3>
+                    <p class="text-[10px] md:text-xs font-black text-blue-500 uppercase tracking-widest mb-4 opacity-70">${s.kelas || '-'}</p>
+                    <p class="text-xs md:text-sm text-slate-400 font-bold">Nilai Akhir: <span class="text-blue-600 font-black">${s.currentScore}</span> / 100</p>
+                </div></div>`;
+                lucide.createIcons();
+            },
+            viewStudents(container) {
+                container.innerHTML = `
+                <div class="fade-in space-y-6 w-full max-w-6xl py-4 text-slate-800">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <button onclick="state.view='teacher-dashboard'; coreApp.render()" class="btn-kembali !mb-0 text-slate-400"><i data-lucide="arrow-left" class="w-4 h-4 text-slate-400"></i> Dashboard</button>
+                        <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                            <button onclick="teacher.showStudentManualModal()" class="flex-grow sm:flex-none bg-blue-600 text-white px-5 py-2.5 rounded-2xl text-[9px] md:text-[10px] font-black flex items-center justify-center gap-2 shadow-xl shadow-blue-100 transition uppercase tracking-widest active:scale-95">
+                                <i data-lucide="user-plus" class="w-4 h-4 text-white"></i> Tambah Manual
+                            </button>
+                            <button onclick="teacher.showStudentExcelModal()" class="flex-grow sm:flex-none bg-indigo-600 text-white px-5 py-2.5 rounded-2xl text-[9px] md:text-[10px] font-black flex items-center justify-center gap-2 shadow-xl shadow-indigo-100 transition uppercase tracking-widest active:scale-95">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-white"></i> Import Excel
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between">
+                         <h2 class="text-xl md:text-2xl font-bold tracking-tight uppercase">Manajemen Akun Siswa</h2>
+                         <div class="text-[9px] md:text-[10px] font-bold text-slate-400 uppercase bg-white px-3 py-1 rounded-full border border-slate-200">Total: ${state.students.length}</div>
+                    </div>
+                    <div class="bg-white rounded-[2rem] border border-slate-200 overflow-hidden shadow-sm">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs uppercase font-bold">
+                                <thead class="bg-slate-50 text-slate-400 text-[9px] font-black">
+                                    <tr>
+                                        <th class="p-5">Nama Lengkap</th>
+                                        <th class="p-5">Kelas</th>
+                                        <th class="p-5">Password / PIN</th>
+                                        <th class="p-5 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${state.students.map(st => {
+                                        const isEditing = state.editingStudentId === st.id;
+                                        if(isEditing) {
+                                            return `
+                                            <tr class="bg-blue-50/50 border-t border-blue-100">
+                                                <td class="p-3">
+                                                    <input type="text" id="edit-name-${st.id}" value="${st.name}" class="w-full px-3 py-2 rounded-xl border border-blue-300 outline-none focus:ring-2 focus:ring-blue-500 bg-white text-[11px]">
+                                                </td>
+                                                <td class="p-3">
+                                                    <input type="text" id="edit-class-${st.id}" value="${st.kelas || ''}" class="w-full px-3 py-2 rounded-xl border border-blue-300 outline-none focus:ring-2 focus:ring-blue-500 bg-white text-[11px]">
+                                                </td>
+                                                <td class="p-3">
+                                                    <input type="text" id="edit-pass-${st.id}" value="${st.pass}" class="w-full px-3 py-2 rounded-xl border border-blue-300 outline-none focus:ring-2 focus:ring-blue-500 bg-white font-mono text-[11px]">
+                                                </td>
+                                                <td class="p-3 text-center">
+                                                    <div class="flex justify-center gap-2">
+                                                        <button onclick="teacher.saveEditStudent('${st.id}')" class="p-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition shadow-md">
+                                                            <i data-lucide="check" class="w-4 h-4 text-white"></i>
+                                                        </button>
+                                                        <button onclick="teacher.cancelEditStudent()" class="p-2 bg-slate-400 text-white rounded-lg hover:bg-slate-500 transition shadow-md">
+                                                            <i data-lucide="x" class="w-4 h-4 text-white"></i>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>`;
+                                        }
+                                        return `
+                                        <tr class="border-t border-slate-100 hover:bg-slate-50 transition">
+                                            <td class="p-5 text-slate-700 font-bold">${st.name}</td>
+                                            <td class="p-5 text-blue-600 font-black text-[10px]">${st.kelas || '-'}</td>
+                                            <td class="p-5 text-slate-400 font-mono">${st.pass}</td>
+                                            <td class="p-5 text-center">
+                                                <div class="flex justify-center gap-2">
+                                                    <button onclick="teacher.startEditStudent('${st.id}')" class="p-2 text-blue-500 hover:bg-blue-50 rounded-lg transition">
+                                                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                                    </button>
+                                                    <button onclick="teacher.showDeleteModal('${st.id}')" class="p-2 text-red-400 hover:bg-red-50 rounded-lg transition">
+                                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>`;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>`;
+                lucide.createIcons();
+            },
+            viewSettings(container) {
+                container.innerHTML = `
+                <div class="fade-in space-y-6 w-full max-w-5xl py-4 text-slate-800">
+                    <button onclick="state.view='teacher-dashboard'; coreApp.render()" class="btn-kembali !mb-0 text-slate-400"><i data-lucide="arrow-left" class="w-4 h-4 text-slate-400"></i> Dashboard</button>
+                    <h2 class="text-xl md:text-2xl font-bold text-slate-800 tracking-tight uppercase">Pengaturan Sistem</h2>
+                    <div class="bg-white rounded-[2.5rem] p-6 md:p-10 border border-slate-200 shadow-sm space-y-8">
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                            <div class="space-y-5 md:space-y-6">
+                                <div><label class="block text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Nama Lembaga</label><input type="text" id="set-school-name" value="${state.settings.schoolName}" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-xs md:text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white"></div>
+                                
+                                <div>
+                                    <label class="block text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1 flex items-center gap-2">
+                                        <i data-lucide="database" class="w-3 h-3"></i> Endpoint Apps Script (Google Sheets)
+                                    </label>
+                                    <input type="text" id="set-script-url" value="${state.settings.scriptUrl || ''}" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-xs md:text-sm focus:ring-2 focus:ring-green-500 outline-none bg-white font-mono" placeholder="https://script.google.com/macros/s/.../exec">
+                                    <p class="text-[8px] text-slate-400 mt-1 italic">*Kosongkan jika tidak ingin mengirim data ke Google Sheets.</p>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-4 text-slate-800">
+                                    <div><label class="block text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Durasi (Menit)</label><input type="number" id="set-duration" value="${state.settings.duration}" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-xs md:text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white"></div>
+                                    <div><label class="block text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 ml-1">Tanggal</label><input type="date" id="set-date" value="${state.settings.examDate}" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-[10px] md:text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white"></div>
+                                </div>
+                            </div>
+                            <div class="space-y-4">
+                                <label class="block text-[9px] md:text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Logo Sekolah</label>
+                                <div class="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 rounded-[2rem] p-6 bg-slate-50 min-h-[150px] md:min-h-[200px]">
+                                    <div id="logo-preview-box" class="mb-4">${state.settings.logo ? `<img src="${state.settings.logo}" class="max-h-20 md:max-h-24 rounded-lg">` : `<div class="w-16 h-16 md:w-20 md:h-20 bg-slate-200 rounded-2xl flex items-center justify-center text-slate-400"><i data-lucide="image" class="w-8 h-8 md:w-10 md:h-10 text-slate-400"></i></div>`}</div>
+                                    <button onclick="document.getElementById('set-logo-file').click()" class="bg-white border px-4 py-1.5 md:px-6 md:py-2 rounded-xl text-[9px] md:text-[10px] font-bold uppercase transition hover:bg-slate-50">Ganti Logo</button>
+                                    <input type="file" id="set-logo-file" accept="image/*" class="hidden" onchange="teacher.handleLogoUpload(event)">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="pt-6 border-t flex justify-end"><button onclick="teacher.saveSettings()" class="w-full md:w-auto bg-blue-600 text-white px-10 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl transition active:scale-95">Simpan Konfigurasi</button></div>
+                    </div>
+                </div>
+                `;
+                lucide.createIcons();
+            },
+            handleLogoUpload(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => { state.settings.logo = e.target.result; document.getElementById('logo-preview-box').innerHTML = `<img src="${e.target.result}" class="max-h-24 rounded-lg">`; };
+                reader.readAsDataURL(file);
+            },
+            saveSettings() {
+                state.settings.schoolName = document.getElementById('set-school-name').value;
+                state.settings.scriptUrl = document.getElementById('set-script-url').value;
+                state.settings.duration = parseInt(document.getElementById('set-duration').value);
+                state.settings.examDate = document.getElementById('set-date').value;
+                coreApp.showToast("Pengaturan Disimpan!", "success");
+                coreApp.render();
+            }
+        };
+
+        const student = {
+            viewDashboard(container) {
+                const dateStr = new Date(state.settings.examDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+                container.innerHTML = `
+                <div class="max-w-2xl mx-auto py-6 md:py-10 fade-in w-full text-slate-800">
+                    <div class="bg-white p-8 md:p-12 rounded-[3rem] shadow-2xl text-center relative overflow-hidden border border-slate-100 flex flex-col items-center">
+                        <div class="absolute top-0 right-0 w-32 h-32 bg-blue-50 rounded-bl-full -z-0"></div>
+                        
+                        <!-- Header Profil Siswa (Menampilkan Kelas) -->
+                        <div class="flex flex-col items-center mb-8">
+                            <div class="w-20 h-20 md:w-24 md:h-24 bg-white text-blue-600 rounded-[2rem] flex items-center justify-center mb-4 shadow-xl border-4 border-slate-50 overflow-hidden">
+                                ${state.settings.logo ? `<img src="${state.settings.logo}" class="w-full h-full object-cover">` : `<span class="text-4xl md:text-5xl font-black text-blue-600">${state.user.name.charAt(0)}</span>`}
+                            </div>
+                            <h2 class="text-xl md:text-2xl font-extrabold text-slate-800 tracking-tight uppercase leading-none">${state.user.name}</h2>
+                            <p class="text-[10px] md:text-xs font-black text-blue-600 uppercase tracking-[0.2em] mt-2 bg-blue-50 px-4 py-1 rounded-full border border-blue-100 shadow-sm">${state.user.kelas || '-'}</p>
+                            <p class="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-4 opacity-70">${state.settings.schoolName}</p>
+                        </div>
+                        
+                        <!-- Panel Terintegrasi: Info & Peringatan -->
+                        <div class="w-full bg-slate-50 rounded-[2.5rem] border border-slate-100 overflow-hidden shadow-sm">
+                            <div class="gradient-bg p-6 text-white text-center">
+                                <h4 class="font-bold text-sm uppercase tracking-widest text-white">Konfigurasi Persiapan Ujian</h4>
+                            </div>
+                            
+                            <div class="p-6 md:p-8 space-y-8">
+                                <!-- Grid Info -->
+                                <div class="grid grid-cols-2 gap-x-6 gap-y-4 text-left border-b border-slate-200 pb-8">
+                                    <div class="flex flex-col gap-1">
+                                        <span class="text-[8px] font-black text-slate-400 uppercase tracking-widest">Tanggal Pelaksanaan</span>
+                                        <span class="text-[10px] md:text-xs font-bold text-slate-700">${dateStr}</span>
+                                    </div>
+                                    <div class="flex flex-col gap-1">
+                                        <span class="text-[8px] font-black text-slate-400 uppercase tracking-widest">Durasi Ujian</span>
+                                        <span class="text-[10px] md:text-xs font-bold text-slate-700">${state.settings.duration} Menit</span>
+                                    </div>
+                                    <div class="flex flex-col gap-1">
+                                        <span class="text-[8px] font-black text-slate-400 uppercase tracking-widest">Total Pertanyaan</span>
+                                        <span class="text-[10px] md:text-xs font-bold text-slate-700">${state.questions.length} Butir Soal</span>
+                                    </div>
+                                    <div class="flex flex-col gap-1">
+                                        <span class="text-[8px] font-black text-slate-400 uppercase tracking-widest">Penyelenggara</span>
+                                        <span class="text-[10px] md:text-xs font-bold text-slate-700">${state.settings.author}</span>
+                                    </div>
+                                </div>
+
+                                <!-- Bagian Peringatan Terpadu -->
+                                <div class="space-y-4">
+                                    <div class="flex items-center gap-2 text-orange-600">
+                                        <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                                        <span class="font-black text-[9px] uppercase tracking-widest">Protokol Keamanan & Integritas</span>
+                                    </div>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                        <div class="flex gap-3 p-3 bg-white rounded-xl border border-slate-100 shadow-sm text-left">
+                                            <div class="text-blue-600"><i data-lucide="maximize" class="w-4 h-4 text-blue-600"></i></div>
+                                            <p class="text-[9px] leading-relaxed text-slate-500 font-medium">Wajib berada dalam mode <strong class="text-slate-700">Fullscreen</strong> hingga ujian berakhir.</p>
+                                        </div>
+                                        <div class="flex gap-3 p-3 bg-white rounded-xl border border-slate-100 shadow-sm text-left">
+                                            <div class="text-blue-600"><i data-lucide="camera" class="w-4 h-4 text-blue-600"></i></div>
+                                            <p class="text-[9px] leading-relaxed text-slate-500 font-medium"><strong class="text-slate-700">Live Camera</strong> wajib aktif sebagai sistem identifikasi pengawas.</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Tombol Mulai -->
+                                <button onclick="exam.init()" class="w-full gradient-bg text-white py-4 rounded-2xl font-black uppercase text-[10px] md:text-xs tracking-widest shadow-xl shadow-blue-100 hover:scale-[1.02] transition-all active:scale-95">
+                                    Mulai Ujian Sekarang
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Tombol Keluar -->
+                        <button onclick="auth.showLogoutConfirm()" class="mt-8 text-slate-400 hover:text-red-500 font-black text-[9px] uppercase tracking-widest transition flex items-center gap-2">
+                             <i data-lucide="log-out" class="w-4 h-4"></i> Keluar dari Sistem
+                        </button>
+                    </div>
+                </div>
+                `;
+                lucide.createIcons();
+            }
+        };
+
+        const exam = {
+            async init() {
+                if(state.questions.length === 0) return coreApp.showToast("Database soal kosong!", "error");
+
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                    await this.requestFullscreen();
+                    
+                    document.getElementById('exam-overlay').style.display = 'block';
+                    const cc = document.getElementById('camera-container');
+                    if(cc) cc.classList.remove('hidden');
+                    const videoEl = document.getElementById('live-cam-feed');
+                    if(videoEl) videoEl.srcObject = stream;
+
+                    const indices = state.questions.map((_, i) => i);
+                    for (let i = indices.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [indices[i], indices[j]] = [indices[j], indices[i]];
+                    }
+
+                    state.view = 'student-exam';
+                    state.examProgress = { 
+                        currentQuestionIndex: 0, 
+                        shuffledOrder: indices,
+                        answers: {}, 
+                        violations: 0, 
+                        timeRemaining: state.settings.duration * 60,
+                        isNavOpen: false 
+                    };
+                    
+                    const currentStudent = state.students.find(s => s.id === state.user.id);
+                    if(currentStudent) {
+                        currentStudent.status = 'testing';
+                        currentStudent.progress = 0;
+                        currentStudent.lastActivity = new Date();
+                    }
+
+                    coreApp.render(); 
+                    this.renderEngine(); 
+                    this.startTimer();
+                } catch(e) { coreApp.showToast("Kamera & Fullscreen Wajib!", "error"); }
+            },
+
+            async requestFullscreen() {
+                const elem = document.documentElement;
+                try {
+                    if (elem.requestFullscreen) await elem.requestFullscreen();
+                    else if (elem.webkitRequestFullscreen) await elem.webkitRequestFullscreen();
+                    const fm = document.getElementById('fullscreen-modal');
+                    if(fm) fm.classList.add('hidden');
+                } catch (err) { console.error(err); }
+            },
+
+            toggleNav() {
+                state.examProgress.isNavOpen = !state.examProgress.isNavOpen;
+                const sidebar = document.getElementById('nav-sidebar');
+                if (sidebar) {
+                    sidebar.style.transform = state.examProgress.isNavOpen ? 'translateX(0)' : 'translateX(100%)';
+                }
+            },
+
+            renderEngine() {
+                const progress = state.examProgress;
+                const realIndex = progress.shuffledOrder[progress.currentQuestionIndex];
+                const q = state.questions[realIndex];
+                const uiRoot = document.getElementById('exam-ui-root');
+                if(!uiRoot || !q) return;
+
+                let mediaHtml = '';
+                if (q.imageUrl) {
+                    let layoutClass = 'img-block-center';
+                    if(q.imageWrap === 'wrap-left') layoutClass = 'img-wrap-left';
+                    else if(q.imageWrap === 'wrap-right') layoutClass = 'img-wrap-right';
+                    else {
+                        if(q.imagePosition === 'left') layoutClass = 'img-block-left';
+                        else if(q.imagePosition === 'right') layoutClass = 'img-block-right';
+                    }
+                    mediaHtml = `<div class="${layoutClass}" style="width: ${q.imageSize || 100}%"><img src="${q.imageUrl}" class="rounded-[2rem] shadow-xl border max-w-full h-auto mx-auto"></div>`;
+                }
+
+                const answeredCount = Object.keys(progress.answers).length;
+                const isComplete = answeredCount === state.questions.length;
+                
+                uiRoot.innerHTML = `
+                <div class="h-full flex flex-col md:flex-row bg-slate-50 relative overflow-hidden text-slate-800">
+                    <!-- MAIN AREA -->
+                    <div class="flex-grow flex flex-col h-full overflow-hidden">
+                        <!-- Exam Header Internal -->
+                        <div class="p-3 bg-slate-900 text-white flex justify-between items-center shadow-lg z-20">
+                            <div class="flex items-center gap-3">
+                                <div id="exam-timer-text" class="bg-red-600 px-3 py-1.5 rounded-lg text-xs md:text-sm font-mono font-black tracking-widest italic">00:00:00</div>
+                                <div class="hidden sm:block text-[9px] font-bold opacity-60 uppercase tracking-widest">Sisa Waktu</div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="exam.toggleNav()" class="md:hidden flex items-center gap-1 bg-white/10 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-widest">
+                                    <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-white text-white text-white text-white"></i> Soal
+                                </button>
+                                <div class="hidden md:flex items-center gap-2 mr-4 border-l border-white/20 pl-4">
+                                    <div class="text-right">
+                                        <p class="text-[9px] font-bold text-blue-400 uppercase tracking-widest">${state.user.name}</p>
+                                        <p class="text-[7px] text-white opacity-50 font-black uppercase tracking-widest">${state.user.kelas || '-'}</p>
+                                    </div>
+                                    <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-[10px] font-bold border-2 border-white/20">${state.user.name.charAt(0)}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Question Area -->
+                        <div class="flex-grow p-4 md:p-10 lg:p-14 overflow-y-auto bg-white no-scrollbar">
+                            <div class="max-w-4xl mx-auto text-slate-800">
+                                <div class="flex items-center gap-3 mb-8">
+                                    <span class="bg-blue-600 text-white text-[10px] px-4 py-1.5 rounded-full font-black uppercase tracking-widest shadow-lg">Soal Ke ${progress.currentQuestionIndex + 1}</span>
+                                    <div class="flex-grow h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                        <div class="h-full bg-blue-600 transition-all duration-700" style="width: ${((progress.currentQuestionIndex + 1) / state.questions.length) * 100}%"></div>
+                                    </div>
+                                </div>
+                                <div class="fade-in">
+                                    ${(q.imageWrap !== 'no-wrap' && q.introText) ? `<p class="text-slate-500 mb-4 text-xs md:text-sm leading-relaxed">${q.introText}</p>` : ''}
+                                    ${mediaHtml}
+                                    ${(q.imageWrap === 'no-wrap' && q.introText) ? `<p class="text-slate-500 mb-4 text-xs md:text-sm leading-relaxed">${q.introText}</p>` : ''}
+                                    <div class="${q.imageWrap !== 'no-wrap' ? '' : 'clear-both'}"></div>
+                                    <h3 class="text-lg md:text-2xl font-bold text-slate-800 mt-6 mb-8 leading-snug">${q.questionText}</h3>
+                                    
+                                    <div class="grid grid-cols-1 gap-3 md:gap-4 text-slate-800">
+                                        ${q.type === 'pg' ? q.options.map((opt, i) => `
+                                            <div onclick="exam.select(${i})" class="group p-4 border-2 rounded-[1.5rem] cursor-pointer transition-all flex items-center gap-4 ${progress.answers[q.id] === i ? 'border-blue-600 bg-blue-50' : 'border-slate-100 bg-white hover:border-slate-200'}">
+                                                <div class="w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm ${progress.answers[q.id] === i ? 'bg-blue-600 text-white scale-110 shadow-lg' : 'bg-slate-100 text-slate-400'}">
+                                                    ${String.fromCharCode(65+i)}
+                                                </div>
+                                                <div class="font-bold text-slate-700 text-xs md:text-base">${opt}</div>
+                                            </div>
+                                        `).join('') : `
+                                            <textarea oninput="exam.saveEssay(this.value)" class="w-full p-6 border-2 rounded-[2rem] h-48 focus:ring-2 focus:ring-blue-600 outline-none text-xs md:text-base bg-slate-50/30 text-slate-800" placeholder="Ketik jawaban Anda...">${progress.answers[q.id] || ''}</textarea>
+                                        `}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Navigation Footer -->
+                        <div class="p-4 bg-slate-50 border-t flex justify-between items-center gap-4 z-20">
+                            <button onclick="exam.nav(-1)" class="px-6 py-3 border-2 border-slate-200 rounded-xl font-black text-[10px] uppercase tracking-widest text-slate-400 disabled:opacity-30" ${progress.currentQuestionIndex === 0 ? 'disabled' : ''}>Kembali</button>
+                            <button onclick="exam.nav(1)" class="flex-grow md:flex-none px-8 py-3 ${progress.currentQuestionIndex === state.questions.length - 1 ? (isComplete ? 'bg-green-600' : 'bg-slate-300 pointer-events-none') : 'bg-blue-600'} text-white rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">
+                                ${progress.currentQuestionIndex === state.questions.length - 1 ? 'Selesaikan Ujian' : 'Selanjutnya'}
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- RESPONSIVE SIDEBAR NAVIGATION -->
+                    <div id="nav-sidebar" class="fixed md:static top-0 right-0 h-full w-72 sm:w-80 bg-white shadow-2xl md:shadow-none z-[30] border-l transform md:transform-none translate-x-full flex flex-col">
+                        <div class="p-4 bg-slate-50 border-b flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="list-checks" class="w-4 h-4 text-slate-400"></i>
+                                <h4 class="text-[10px] font-black uppercase tracking-widest text-slate-400">Daftar Soal</h4>
+                            </div>
+                            <button onclick="exam.toggleNav()" class="md:hidden text-slate-400 hover:text-red-500 text-slate-400 text-slate-400">
+                                <i data-lucide="x" class="w-5 h-5 text-slate-400 text-slate-400 text-slate-400"></i>
+                            </button>
+                        </div>
+                        <div class="flex-grow p-4 overflow-y-auto no-scrollbar">
+                            <div class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-4 gap-2 text-slate-800">
+                                ${progress.shuffledOrder.map((realIdx, displayIdx) => {
+                                    const qId = state.questions[realIdx].id;
+                                    const isAnswered = progress.answers[qId] !== undefined && progress.answers[qId] !== "";
+                                    const isActive = progress.currentQuestionIndex === displayIdx;
+                                    
+                                    let statusClasses = "bg-white text-slate-400 border-slate-100 hover:border-blue-400";
+                                    if (isActive) statusClasses = "bg-blue-600 text-white border-blue-600 shadow-lg shadow-blue-200 z-10 scale-105";
+                                    else if (isAnswered) statusClasses = "bg-green-500 text-white border-green-500";
+                                    
+                                    return `
+                                        <button onclick="exam.jumpTo(${displayIdx})" class="aspect-square rounded-xl border-2 flex items-center justify-center font-black text-xs transition-all ${statusClasses}">
+                                            ${displayIdx + 1}
+                                        </button>
+                                    `;
+                                }).join('')}
+                            </div>
+                        </div>
+                        <div class="p-4 bg-slate-50 border-t space-y-3">
+                            <div class="flex items-center justify-between text-[8px] font-black uppercase text-slate-400">
+                                <span>Kemajuan</span>
+                                <span class="text-blue-600">${answeredCount}/${state.questions.length} Selesai</span>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div class="flex flex-col items-center gap-1">
+                                    <span class="w-full h-1 rounded bg-slate-200"></span>
+                                    <span class="text-[7px] font-bold text-slate-400 uppercase">Belum</span>
+                                </div>
+                                <div class="flex flex-col items-center gap-1">
+                                    <span class="w-full h-1 rounded bg-green-500"></span>
+                                    <span class="text-[7px] font-bold text-slate-400 uppercase">Isi</span>
+                                </div>
+                                <div class="flex flex-col items-center gap-1">
+                                    <span class="w-full h-1 rounded bg-blue-600"></span>
+                                    <span class="text-[7px] font-bold text-slate-400 uppercase">Aktif</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Mobile Sidebar Overlay -->
+                    <div id="sidebar-overlay" onclick="exam.toggleNav()" class="fixed inset-0 bg-black/50 z-[25] hidden md:hidden opacity-0 transition-opacity"></div>
+                </div>
+                `;
+                lucide.createIcons();
+                
+                const overlay = document.getElementById('sidebar-overlay');
+                if (overlay) overlay.classList.toggle('hidden', !state.examProgress.isNavOpen);
+            },
+            
+            saveEssay(val) {
+                const progress = state.examProgress;
+                const realIndex = progress.shuffledOrder[progress.currentQuestionIndex];
+                const q = state.questions[realIndex];
+                progress.answers[q.id] = val;
+                this.updateGlobalProgress();
+            },
+            
+            select(idx) { 
+                const progress = state.examProgress;
+                const realIndex = progress.shuffledOrder[progress.currentQuestionIndex];
+                const q = state.questions[realIndex];
+                progress.answers[q.id] = idx; 
+                this.updateGlobalProgress();
+                this.renderEngine(); 
+            },
+
+            updateGlobalProgress() {
+                const currentStudent = state.students.find(s => s.id === state.user.id);
+                if (currentStudent) {
+                    const totalQuestions = state.questions.length;
+                    const answeredCount = Object.keys(state.examProgress.answers).length;
+                    currentStudent.progress = Math.round((answeredCount / totalQuestions) * 100);
+                    
+                    let liveScore = 0;
+                    state.questions.forEach(q => {
+                        if (q.type === 'pg' && state.examProgress.answers[q.id] === q.correctAnswer) {
+                            liveScore += (100 / totalQuestions);
+                        }
+                    });
+                    currentStudent.currentScore = Math.round(liveScore);
+                    currentStudent.lastActivity = new Date();
+                }
+            },
+
+            nav(dir) { 
+                const target = state.examProgress.currentQuestionIndex + dir; 
+                if(target >= 0 && target < state.questions.length) { 
+                    state.examProgress.currentQuestionIndex = target; 
+                    this.renderEngine(); 
+                } else if(target >= state.questions.length) { 
+                    const answeredCount = Object.keys(state.examProgress.answers).length;
+                    if(answeredCount < state.questions.length) {
+                        return coreApp.showToast("Harap jawab semua soal terlebih dahulu!", "warning");
+                    }
+                    if(confirm("Kumpulkan jawaban sekarang?")) this.submit(); 
+                } 
+            },
+
+            jumpTo(index) {
+                state.examProgress.currentQuestionIndex = index;
+                if (window.innerWidth < 768) {
+                    this.toggleNav();
+                }
+                this.renderEngine();
+            },
+
+            startTimer() { 
+                const el = document.getElementById('exam-timer-text'); 
+                const itv = setInterval(() => { 
+                    if (state.view !== 'student-exam') return clearInterval(itv); 
+                    if (state.examActive) {
+                        state.examProgress.timeRemaining--; 
+                        if(state.examProgress.timeRemaining <= 0) return this.submit("WAKTU HABIS"); 
+                        const h = Math.floor(state.examProgress.timeRemaining / 3600); 
+                        const m = Math.floor((state.examProgress.timeRemaining % 3600) / 60); 
+                        const s = state.examProgress.timeRemaining % 60; 
+                        if(el) el.innerText = `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`; 
+                    }
+                }, 1000); 
+            },
+
+            async submit(st = "UJIAN SELESAI") { 
+                const v = document.getElementById('live-cam-feed');
+                if(v && v.srcObject) v.srcObject.getTracks().forEach(t => t.stop());
+                const cc = document.getElementById('camera-container');
+                if(cc) cc.classList.add('hidden');
+                if (document.fullscreenElement) await document.exitFullscreen();
+                
+                if (currentStudent) {
+        currentStudent.results = { ...state.examProgress.answers };
+        currentStudent.violations = state.examProgress.violations;
+        currentStudent.status = 'finished';
+
+        const scriptURL = state.settings.scriptUrl;
+        if (scriptURL && scriptURL.trim() !== "") {
+            const resultData = {
+                name: currentStudent.name,
+                kelas: currentStudent.kelas,
+                score: currentStudent.currentScore,
+                violations: state.examProgress.violations,
+                answers: state.examProgress.answers
+            };
+
+            // PERBAIKAN DI SINI:
+            // Menggunakan form-data atau plain text seringkali lebih stabil untuk Apps Script
+            fetch(scriptURL, { 
+                method: 'POST', 
+                mode: 'no-cors', // Tetap gunakan no-cors untuk Apps Script
+                headers: {
+                    'Content-Type': 'text/plain;charset=utf-8', 
+                },
+                body: JSON.stringify(resultData)
+            })
+            .then(() => coreApp.showToast("Data Berhasil Disinkronkan!", "success"))
+            .catch(err => {
+                console.error('Cloud Sync Error:', err);
+                coreApp.showToast("Gagal sinkronisasi awan", "error");
+            });
+        }
+    }                
+                document.getElementById('exam-overlay').style.display = 'none';
+                state.view = 'student-dashboard'; 
+                coreApp.render(); 
+                coreApp.showToast(st, "success"); 
+            }
+        };
+
+        window.onload = () => coreApp.init();
+    </script>
+</body>
+</html>
